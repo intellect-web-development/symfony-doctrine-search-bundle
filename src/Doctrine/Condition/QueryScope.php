@@ -23,6 +23,7 @@ final class QueryScope
         private readonly QueryBuilder $builder,
         private readonly string $rootAlias,
         private readonly QueryBuilder $parameters,
+        private readonly string $joinAliasSuffix = '_j',
     ) {
     }
 
@@ -36,7 +37,7 @@ final class QueryScope
         foreach ($property->associations as $association) {
             $path = '' === $path ? $association : $path . '.' . $association;
             if (!isset($this->joins[$path])) {
-                $this->joins[$path] = $this->rootAlias . '_j' . (count($this->joins) + 1);
+                $this->joins[$path] = $this->rootAlias . $this->joinAliasSuffix . (count($this->joins) + 1);
                 $this->builder->leftJoin($alias . '.' . $association, $this->joins[$path]);
             }
             $alias = $this->joins[$path];

@@ -150,6 +150,46 @@ final class EntitySearchTest extends TestCase
         }
     }
 
+    public function testSortsByToOnePathsAcrossPagesAndKeepsNullableRelations(): void
+    {
+        $search = Library::search($this->em, rejectUnknownProperties: true);
+        $expected = [
+            SortDirection::Asc->value => [Library::B4, Library::B1, Library::B2, Library::B3],
+            SortDirection::Desc->value => [Library::B3, Library::B1, Library::B2, Library::B4],
+        ];
+
+        foreach (SortDirection::cases() as $direction) {
+            foreach ([true, false] as $eager) {
+                foreach ([1, 2] as $page) {
+                    $result = $search->search(Book::class, new SearchQuery(
+                        filters: [new Filter('author.name', Op::NotEquals, 'Unknown')],
+                        sorts: [
+                            new Sort('author.publisher.name', $direction),
+                            new Sort('author.publisher.id'),
+                            new Sort('title', SortDirection::Desc),
+                        ],
+                        pagination: new Pagination($page, 2),
+                    ), $eager);
+
+                    self::assertSame(4, $result->pagination->count);
+                    self::assertSame(
+                        array_slice($expected[$direction->value], ($page - 1) * 2, 2),
+                        array_map(static fn (Book $book): string => $book->id, $result->entities),
+                    );
+                    $this->em->clear();
+                }
+            }
+        }
+    }
+
+    public function testSortThroughToManyIsRejectedInStrictMode(): void
+    {
+        $search = Library::search($this->em, rejectUnknownProperties: true);
+
+        $this->expectException(InvalidSearchQueryException::class);
+        $search->search(Author::class, new SearchQuery(sorts: [new Sort('books.title')]));
+    }
+
     public function testEqualSortValuesAreOrderedByIdentifier(): void
     {
         $result = Library::search($this->em)->search(Author::class, new SearchQuery(sorts: [new Sort('active', SortDirection::Desc)]));

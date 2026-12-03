@@ -16,7 +16,7 @@ final readonly class PropertyPathResolver
      * @param ClassMetadata<object> $root
      * @param int|null              $maxDepth сколько связей можно пройти; null — без ограничения
      */
-    public function resolve(EntityManagerInterface $em, ClassMetadata $root, string $path, ?int $maxDepth): ?ResolvedProperty
+    public function resolve(EntityManagerInterface $em, ClassMetadata $root, string $path, ?int $maxDepth, bool $toOneOnly = false): ?ResolvedProperty
     {
         $segments = explode('.', $path);
         $metadata = $root;
@@ -28,6 +28,10 @@ final readonly class PropertyPathResolver
                 return new ResolvedProperty($associations, $rest, $metadata);
             }
             if (!$metadata->hasAssociation($segment) || (null !== $maxDepth && count($associations) >= $maxDepth)) {
+                return null;
+            }
+
+            if ($toOneOnly && !$metadata->isSingleValuedAssociation($segment)) {
                 return null;
             }
 

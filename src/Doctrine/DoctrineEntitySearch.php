@@ -11,7 +11,9 @@ use Doctrine\ORM\Mapping\ClassMetadata;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 use IWD\SymfonyDoctrineSearch\Doctrine\Condition\CriteriaApplier;
+use IWD\SymfonyDoctrineSearch\Doctrine\Condition\QueryScope;
 use IWD\SymfonyDoctrineSearch\Doctrine\Eager\EagerLoader;
+use IWD\SymfonyDoctrineSearch\Doctrine\Path\PropertyPathResolver;
 use IWD\SymfonyDoctrineSearch\Exception\InvalidSearchQueryException;
 use IWD\SymfonyDoctrineSearch\Query\Pagination;
 use IWD\SymfonyDoctrineSearch\Query\SearchQuery;
@@ -68,7 +70,7 @@ final readonly class DoctrineEntitySearch implements EntitySearch
         $page = (clone $base)
             ->setFirstResult($pagination->offset())
             ->setMaxResults($pagination->size);
-        $this->applySorts($page, $metadata, $query->sorts, $idField);
+        $this->applySorts($em, $page, $metadata, $query->sorts, $idField);
 
         /** @var list<T> $entities */
         $entities = match (true) {
@@ -92,17 +94,20 @@ final readonly class DoctrineEntitySearch implements EntitySearch
      * @param ClassMetadata<object> $metadata
      * @param list<Sort>            $sorts
      */
-    private function applySorts(QueryBuilder $query, ClassMetadata $metadata, array $sorts, string $idField): void
+    private function applySorts(EntityManagerInterface $em, QueryBuilder $query, ClassMetadata $metadata, array $sorts, string $idField): void
     {
+        $scope = new QueryScope($query, self::ROOT, $query, '_sort_');
+        $paths = new PropertyPathResolver();
         $sortedById = false;
         foreach ($sorts as $sort) {
-            if (!$metadata->hasField($sort->property)) {
+            $property = $paths->resolve($em, $metadata, $sort->property, maxDepth: null, toOneOnly: true);
+            if (null === $property) {
                 if ($this->rejectUnknownProperties) {
                     throw InvalidSearchQueryException::unknownSortProperty($sort->property);
                 }
                 continue;
             }
-            $query->addOrderBy(self::ROOT . '.' . $sort->property, $sort->direction->value);
+            $query->addOrderBy($scope->field($property), $sort->direction->value);
             $sortedById = $sortedById || $sort->property === $idField;
         }
 
